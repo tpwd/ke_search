@@ -15,6 +15,8 @@ use Tpwd\KeSearch\Indexer\Types\File;
 use Tpwd\KeSearch\Lib\Fileinfo;
 use Tpwd\KeSearch\Service\IndexerStatusService;
 use TYPO3\CMS\Core\Log\Logger;
+use TYPO3\CMS\Core\Resource\Folder;
+use TYPO3\CMS\Core\Resource\ResourceStorage;
 
 class FileTest extends TestCase
 {
@@ -24,6 +26,9 @@ class FileTest extends TestCase
 
     /** @var Logger&MockObject */
     private Logger $logger;
+
+    /** @var IndexerRunner&MockObject */
+    private IndexerRunner $runner;
 
     protected function tearDown(): void
     {
@@ -204,6 +209,102 @@ class FileTest extends TestCase
         ];
     }
 
+    #[Test]
+    public function incrementalIndexingKeepsFilesOfAnotherIndexerUsingTheSameStorageFolder(): void
+    {
+        $pdfFile = $this->createFolderFile('pdf');
+        $indexer = $this->createFalIndexer(
+            ['fileext' => 'doc,docx', 'storagepid' => '5'],
+            [
+                ['type' => 'file', 'fileext' => 'pdf', 'storagepid' => '5'],
+                ['type' => 'file', 'fileext' => 'doc,docx', 'storagepid' => '5'],
+            ],
+            [$pdfFile]
+        );
+        $indexer->expects(self::never())->method('removeFileFromIndex');
+
+        self::assertSame([], iterator_to_array($indexer->getFilesFromFal(['/documents/']), false));
+    }
+
+    #[Test]
+    public function incrementalIndexingKeepsFilesOfPageIndexerUsingTheSameStoragePage(): void
+    {
+        $pdfFile = $this->createFolderFile('pdf');
+        $indexer = $this->createFalIndexer(
+            ['fileext' => 'doc', 'storagepid' => '5'],
+            [
+                ['type' => 'page', 'fileext' => 'pdf,doc', 'storagepid' => '5'],
+                ['type' => 'file', 'fileext' => 'doc', 'storagepid' => '5'],
+            ],
+            [$pdfFile]
+        );
+        $indexer->expects(self::never())->method('removeFileFromIndex');
+
+        self::assertSame([], iterator_to_array($indexer->getFilesFromFal(['/documents/']), false));
+    }
+
+    #[Test]
+    public function incrementalIndexingLoadsIndexerConfigurationsOnlyOnce(): void
+    {
+        $indexer = $this->createFalIndexer(
+            ['fileext' => 'doc', 'storagepid' => '5'],
+            [['type' => 'file', 'fileext' => 'pdf', 'storagepid' => '5']],
+            [$this->createFolderFile('pdf'), $this->createFolderFile('pdf'), $this->createFolderFile('xls')]
+        );
+        $this->runner->expects(self::once())->method('getConfigurations');
+        $indexer->expects(self::once())->method('removeFileFromIndex');
+
+        self::assertSame([], iterator_to_array($indexer->getFilesFromFal(['/documents/']), false));
+    }
+
+    #[Test]
+    public function incrementalIndexingRemovesExcludedFileOfOwnFileType(): void
+    {
+        $pdfFile = $this->createFolderFile('pdf', true);
+        $indexer = $this->createFalIndexer(
+            ['fileext' => 'pdf', 'storagepid' => '5'],
+            [
+                ['type' => 'file', 'fileext' => 'pdf', 'storagepid' => '5'],
+                ['type' => 'file', 'fileext' => 'doc', 'storagepid' => '5'],
+            ],
+            [$pdfFile]
+        );
+        $indexer->expects(self::once())->method('removeFileFromIndex')->with($pdfFile);
+
+        self::assertSame([], iterator_to_array($indexer->getFilesFromFal(['/documents/']), false));
+    }
+
+    #[Test]
+    public function incrementalIndexingRemovesFileTypeNotHandledByAnyIndexerOfTheStorageFolder(): void
+    {
+        $pdfFile = $this->createFolderFile('pdf');
+        $indexer = $this->createFalIndexer(
+            ['fileext' => 'doc', 'storagepid' => '5'],
+            [
+                ['type' => 'file', 'fileext' => 'pdf', 'storagepid' => '9'],
+                ['type' => 'file', 'fileext' => 'doc', 'storagepid' => '5'],
+            ],
+            [$pdfFile]
+        );
+        $indexer->expects(self::once())->method('removeFileFromIndex')->with($pdfFile);
+
+        self::assertSame([], iterator_to_array($indexer->getFilesFromFal(['/documents/']), false));
+    }
+
+    #[Test]
+    public function incrementalIndexingYieldsIndexableFilesWithoutRemovingThem(): void
+    {
+        $docFile = $this->createFolderFile('doc');
+        $indexer = $this->createFalIndexer(
+            ['fileext' => 'doc', 'storagepid' => '5'],
+            [['type' => 'file', 'fileext' => 'doc', 'storagepid' => '5']],
+            [$docFile]
+        );
+        $indexer->expects(self::never())->method('removeFileFromIndex');
+
+        self::assertSame([$docFile], iterator_to_array($indexer->getFilesFromFal(['/documents/']), false));
+    }
+
     /** @return File&MockObject */
     private function createIndexer(array|false $indexRow, int $indexingMode, string $filePath): File
     {
@@ -242,6 +343,43 @@ class FileTest extends TestCase
         $this->setIndexerProperty($indexer, 'indexingMode', $indexingMode);
 
         return $indexer;
+    }
+
+    /** @return File&MockObject */
+    private function createFalIndexer(array $indexerConfig, array $configurations, array $filesInFolder): File
+    {
+        $indexer = $this->getMockBuilder(File::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['removeFileFromIndex'])
+            ->getMock();
+        $indexer->indexerConfig = $indexerConfig;
+
+        $this->runner = $this->createMock(IndexerRunner::class);
+        $this->runner->method('getConfigurations')->willReturn($configurations);
+        $indexer->pObj = $this->runner;
+
+        $folder = $this->createMock(Folder::class);
+        $folder->method('getName')->willReturn('documents');
+        $folder->method('getFiles')->willReturn($filesInFolder);
+        $folder->method('getSubFolders')->willReturn([]);
+        $storage = $this->createMock(ResourceStorage::class);
+        $storage->method('hasFolder')->willReturn(true);
+        $storage->method('getFolder')->willReturn($folder);
+        $indexer->storage = $storage;
+        $this->setIndexerProperty($indexer, 'indexingMode', File::INDEXING_MODE_INCREMENTAL);
+
+        return $indexer;
+    }
+
+    private function createFolderFile(string $extension, bool $excludedFromSearch = false): \TYPO3\CMS\Core\Resource\File
+    {
+        $file = $this->createMock(\TYPO3\CMS\Core\Resource\File::class);
+        $file->method('getExtension')->willReturn($extension);
+        $file->method('isMissing')->willReturn(false);
+        $file->method('hasProperty')->with('tx_kesearch_no_search')->willReturn(true);
+        $file->method('getProperty')->with('tx_kesearch_no_search')->willReturn($excludedFromSearch ? 1 : 0);
+
+        return $file;
     }
 
     private function createFalFile(string $filePath): \TYPO3\CMS\Core\Resource\File
