@@ -50,6 +50,11 @@
 			"Classes"
 		]
 	},
+	"autoload-dev": {
+		"psr-4": {
+			"Tpwd\\KeSearch\\Tests\\": "Tests/"
+		}
+	},
 	"extra": {
 		"typo3/cms": {
 			"extension-key": "ke_search",
