@@ -100,7 +100,7 @@ class FileTest extends TestCase
             ->with($file, ['uid' => 7, 'content' => 'stored content', 'tstamp' => 100, 'language' => -1]);
         $indexer->expects(self::once())
             ->method('storeToIndex')
-            ->with($file, 'stored content');
+            ->with($file, 'stored content', true);
         $indexer->expects(self::never())->method('getFileContent');
         $this->logger->expects(self::once())
             ->method('debug')
@@ -122,7 +122,7 @@ class FileTest extends TestCase
             ->willReturn('extracted content');
         $indexer->expects(self::once())
             ->method('storeToIndex')
-            ->with($file, 'extracted content');
+            ->with($file, 'extracted content', false);
 
         self::assertSame(1, $indexer->extractContentAndSaveToIndex([$file]));
     }
@@ -140,7 +140,7 @@ class FileTest extends TestCase
         $indexer->expects(self::never())->method('getMetaDataForFile');
         $indexer->expects(self::once())
             ->method('storeToIndex')
-            ->with($file, 'stored content');
+            ->with($file, 'stored content', true);
         $indexer->expects(self::never())->method('getFileContent');
 
         self::assertSame(1, $indexer->extractContentAndSaveToIndex([$file]));

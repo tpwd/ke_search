@@ -26,6 +26,7 @@ use Tpwd\KeSearch\IndexerConfiguration\IndexerConfigurationNormalizer;
 use Tpwd\KeSearch\Lib\Db;
 use Tpwd\KeSearch\Lib\SearchHelper;
 use Tpwd\KeSearch\Service\AttachedFilesService;
+use Tpwd\KeSearch\Service\FileMetadataService;
 use Tpwd\KeSearch\Service\IndexerStatusService;
 use Tpwd\KeSearch\Service\TaggingService;
 use Tpwd\KeSearch\Service\TreeService;
@@ -98,6 +99,7 @@ class IndexerBase
     protected AttachedFilesService $attachedFilesService;
     protected TreeService $treeService;
     protected TaggingService $taggingService;
+    protected FileMetadataService $fileMetadataService;
 
     /**
      * Constructor of this object
@@ -115,6 +117,7 @@ class IndexerBase
         $this->attachedFilesService = GeneralUtility::makeInstance(AttachedFilesService::class);
         $this->treeService = GeneralUtility::makeInstance(TreeService::class);
         $this->taggingService = GeneralUtility::makeInstance(TaggingService::class);
+        $this->fileMetadataService = GeneralUtility::makeInstance(FileMetadataService::class);
     }
 
     /**
@@ -299,7 +302,7 @@ class IndexerBase
     }
 
     /**
-     * compile file metadata from file properties and add it to already given file content
+     * Compile configured file metadata fields and add them to the given file content.
      *
      * @param array $fileProperties file properties (including metadata)
      * @param string $fileContent content already prepared for this file index record
@@ -307,32 +310,16 @@ class IndexerBase
      * @since 31.11.19
      * @author Christian Bülter
      */
-    public function addFileMetata(array $fileProperties, string $fileContent): string
-    {
-        // remove previously indexed metadata
-        if (strpos($fileContent, self::METADATASEPARATOR)) {
-            $fileContent = substr($fileContent, strrpos($fileContent, self::METADATASEPARATOR));
-        }
-
-        $metadataContent = '';
-
-        if (!empty($fileProperties['title'])) {
-            $metadataContent = $fileProperties['title'] . ' ';
-        }
-
-        if (!empty($fileProperties['description'])) {
-            $metadataContent .= $fileProperties['description'] . ' ';
-        }
-
-        if (!empty($fileProperties['alternative'])) {
-            $metadataContent .= $fileProperties['alternative'] . ' ';
-        }
-
-        if (!empty($metadataContent)) {
-            $fileContent = $metadataContent . self::METADATASEPARATOR . $fileContent;
-        }
-
-        return $fileContent;
+    public function addFileMetata(
+        array $fileProperties,
+        string $fileContent,
+        bool $replaceExistingMetadata = false
+    ): string {
+        return $this->fileMetadataService->addMetadataToContent(
+            $fileProperties,
+            $fileContent,
+            $replaceExistingMetadata
+        );
     }
 
     /**
@@ -558,7 +545,7 @@ class IndexerBase
         // assign categories as generic tags
         SearchHelper::makeSystemCategoryTags($tags, $fileProperties['uid'], 'sys_file_metadata');
 
-        // index meta data from FAL: title, description, alternative
+        // Add configured, indexable FAL metadata fields to the file content.
         $content = $this->addFileMetata($fileProperties, $content);
 
         // use file description as abstract

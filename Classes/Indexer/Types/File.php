@@ -34,7 +34,6 @@ use Tpwd\KeSearch\Utility\FileUtility;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Resource\FileReference;
 use TYPO3\CMS\Core\Resource\Folder;
-use TYPO3\CMS\Core\Resource\Index\MetaDataRepository;
 use TYPO3\CMS\Core\Resource\ResourceStorage;
 use TYPO3\CMS\Core\Resource\StorageRepository;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
@@ -354,6 +353,7 @@ class File extends IndexerBase
                     filemtime($filePath)
                 );
                 $fileContent = is_array($indexRow) && isset($indexRow['content']) ? $indexRow['content'] : false;
+                $fileContentFromIndex = $fileContent !== false;
 
                 // in incremental indexing mode we can skip the further processing of this file now if we found
                 // a matching index record, because we do not need to store something to the index.
@@ -369,7 +369,7 @@ class File extends IndexerBase
                             ['file' => $file->getCombinedIdentifier()]
                         );
                         $this->removeIndexRecordIfLanguageChanged($file, $indexRow);
-                        $this->storeToIndex($file, $fileContent);
+                        $this->storeToIndex($file, $fileContent, true);
                         $counter++;
                     }
                     continue;
@@ -380,7 +380,7 @@ class File extends IndexerBase
                 }
 
                 if ($fileContent !== false) {
-                    $this->storeToIndex($file, $fileContent);
+                    $this->storeToIndex($file, $fileContent, $fileContentFromIndex);
                     $counter++;
                 }
             }
@@ -457,9 +457,7 @@ class File extends IndexerBase
 
     protected function getMetaDataForFile(\TYPO3\CMS\Core\Resource\File $file): array
     {
-        /** @var MetaDataRepository $metaDataRepository */
-        $metaDataRepository = GeneralUtility::makeInstance(MetaDataRepository::class);
-        return $metaDataRepository->findByFile($file);
+        return $this->fileMetadataService->getMetadataForFile($file);
     }
 
     protected function fileMetadataHasChanged(\TYPO3\CMS\Core\Resource\File $file, array $indexRow): bool
@@ -509,7 +507,7 @@ class File extends IndexerBase
      * @param string|\TYPO3\CMS\Core\Resource\File $file
      * @param string $content
      */
-    public function storeToIndex($file, string $content)
+    public function storeToIndex($file, string $content, bool $replaceExistingMetadata = false)
     {
         $tags = '';
 
@@ -524,9 +522,7 @@ class File extends IndexerBase
             $language_uid = $this->detectFileLanguage($fileProperties);
 
             // get raw metadata for this file
-            /** @var MetaDataRepository $metaDataRepository */
-            $metaDataRepository = GeneralUtility::makeInstance(MetaDataRepository::class);
-            $metaDataProperties = $metaDataRepository->findByFile($file);
+            $metaDataProperties = $this->fileMetadataService->getMetadataForFile($file);
         } else {
             $fileProperties = false;
             $orig_uid = 0;
@@ -558,8 +554,8 @@ class File extends IndexerBase
         ];
 
         if ($fileProperties) {
-            // index metadata from FAL: title, description, alternative
-            $content = $this->addFileMetata($fileProperties, $content);
+            // Add configured, indexable FAL metadata fields to the file content.
+            $content = $this->addFileMetata($fileProperties, $content, $replaceExistingMetadata);
 
             // use file description as abstract
             $indexRecordValues['abstract'] = $fileProperties['description'] ?? '';

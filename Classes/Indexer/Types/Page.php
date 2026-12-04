@@ -1249,18 +1249,11 @@ class Page extends IndexerBase
         // assign categories as generic tags (eg. "syscat123")
         SearchHelper::makeSystemCategoryTags($tags, $metadata['uid'], 'sys_file_metadata');
 
-        if ($metadata['title'] ?? null) {
-            $content = $metadata['title'] . "\n" . $content;
-        }
+        $content = $this->addFileMetata($metadata, $content);
 
         $abstract = '';
         if ($metadata['description'] ?? null) {
             $abstract = $metadata['description'];
-            $content = $metadata['description'] . "\n" . $content;
-        }
-
-        if ($metadata['alternative'] ?? null) {
-            $content .= "\n" . $metadata['alternative'];
         }
 
         $title = $fileIndexerObject->fileInfo->getName();

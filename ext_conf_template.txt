@@ -19,6 +19,9 @@ additionalWordCharacters =
 # cat=basic//70; type=boolean; label=Index tag titles as hidden content: If activated, tag titles will be indexed as hidden content. This is useful if you want to search for the titles of filter options in the fulltext search. For example if you have a filter option "Sweatshirt" and you want to find all products with this filter option, you can search for "Sweatshirt" in the fulltext search and all products with this filter option will be found.
 indexTagTitlesAsHiddenContent = 1
 
+# cat=basic//80; type=string; label=File metadata fields: Comma-separated sys_file_metadata fields to include in indexed file content. Default: title,description,alternative.
+fileMetadataFields = title,description,alternative
+
 # cat=notification//10; type=boolean; label= Send notification when finished: If activated, a notification email will be sent when indexing process is finished in CLI / scheduler mode.
 finishNotification = 0
 
@@ -42,4 +45,3 @@ pathCatdoc = /usr/bin/
 
 # cat=logging//10; type=options[DEBUG, INFO, NOTICE, WARNING, ERROR, CRITICAL, ALERT, EMERGENCY]; label=Loglevel: select the minimum loglevel.
 loglevel = ERROR
-

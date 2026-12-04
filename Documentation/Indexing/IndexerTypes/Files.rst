@@ -82,9 +82,18 @@ Configuration of the file indexer
 
 The indexer will go recursively into the defined directories and index files in there.
 
-FAL metadata will be indexed if you select a FAL storage (title, alternative text
-and description). Tags will be generated from categories (like in the news and
-pages indexer), see also :ref:`systemcategories`.
+FAL metadata will be indexed if you select a FAL storage. By default, the
+standard fields title, description and alternative text are included in the
+searchable content. Since ke_search 7.6.0, administrators can configure a
+comma-separated whitelist of ``sys_file_metadata`` fields using the
+:guilabel:`File metadata fields` option in the extension configuration. This
+can include fields supplied by
+EXT:filemetadata, such as keywords, caption, creator and copyright. Only scalar
+metadata fields are indexed. Run a full indexing after changing this option to
+update existing index records.
+
+Tags will be generated from categories (like in the news and pages indexer),
+see also :ref:`systemcategories`.
 
 Content based file indexer
 ==========================
@@ -101,9 +110,10 @@ Leaving the field empty will have the effect that no files will be indexed.
 
 Content restrictions from the linking content elements will be taken into account.
 
-FAL metadata will be indexed (title, alternative text and description).
-Tags will be generated from categories (like in the news and pages indexer),
-see also :ref:`systemcategories`.
+FAL metadata will be indexed (by default, title, description and alternative
+text). The indexed fields can be configured in the extension configuration as
+described above. Tags will be generated from categories (like in the news and
+pages indexer), see also :ref:`systemcategories`.
 
 Language handling
 =================
