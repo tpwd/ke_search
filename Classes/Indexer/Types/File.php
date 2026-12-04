@@ -76,6 +76,9 @@ class File extends IndexerBase
      */
     public ResourceStorage $storage;
 
+    /** @var array<int, string>|null "fileext" lists of the indexer configurations sharing this storage page */
+    protected ?array $fileExtensionsOfStoragePage = null;
+
     /**
      * Initializes indexer for files
      *
@@ -216,7 +219,10 @@ class File extends IndexerBase
                         if (FileUtility::isFileIndexable($file, $this->indexerConfig)) {
                             yield $file;
                         } else {
-                            if ($this->indexingMode == self::INDEXING_MODE_INCREMENTAL) {
+                            if (
+                                $this->indexingMode == self::INDEXING_MODE_INCREMENTAL
+                                && !$this->isFileTypeIndexedByOtherConfiguration($file->getExtension())
+                            ) {
                                 $this->removeFileFromIndex($file);
                             }
                         }
@@ -232,6 +238,33 @@ class File extends IndexerBase
                 }
             }
         }
+    }
+
+    /**
+     * Records of a file type this indexer does not handle may belong to another indexer on the same storage page.
+     */
+    protected function isFileTypeIndexedByOtherConfiguration(string $extension): bool
+    {
+        if (GeneralUtility::inList($this->indexerConfig['fileext'], $extension)) {
+            return false;
+        }
+
+        if ($this->fileExtensionsOfStoragePage === null) {
+            $this->fileExtensionsOfStoragePage = [];
+            $storagePid = (int)$this->indexerConfig['storagepid'];
+            foreach ($this->pObj->getConfigurations() as $configuration) {
+                if ((int)($configuration['storagepid'] ?? 0) === $storagePid) {
+                    $this->fileExtensionsOfStoragePage[] = (string)($configuration['fileext'] ?? '');
+                }
+            }
+        }
+
+        foreach ($this->fileExtensionsOfStoragePage as $fileExtensions) {
+            if (GeneralUtility::inList($fileExtensions, $extension)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
